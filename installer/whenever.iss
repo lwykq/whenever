@@ -60,27 +60,49 @@ begin
   Result := Running;
 end;
 
-{ Whenever puts everything back that a rule changed, and then it ends. }
-procedure CloseIt;
+{ A program that's still running can't be opened for writing. }
+function IsFree(Name: String): Boolean;
 var
-  Code: Integer;
-  Program_: String;
+  Stream: TFileStream;
 begin
-  Program_ := ExpandConstant('{app}\Whenever.exe');
-  if not FileExists(Program_) then
+  Result := not FileExists(Name);
+  if Result then
     exit;
-  Running := Exec(Program_, '--running', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
-  if Running then
+  try
+    Stream := TFileStream.Create(Name, fmOpenReadWrite);
+    Stream.Free;
+    Result := True;
+  except
+  end;
+end;
+
+{ Whenever puts everything back that a rule changed, and then it ends. }
+function CloseIt: Boolean;
+var
+  Code, I: Integer;
+  Name: String;
+begin
+  Name := ExpandConstant('{app}\Whenever.exe');
+  Running := not IsFree(Name);
+  Result := not Running;
+  if Result then
+    exit;
+  Exec(Name, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Log('Whenever was running, --quit said ' + IntToStr(Code));
+  for I := 1 to 40 do
   begin
-    Exec(Program_, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
-    Sleep(800);
+    Result := IsFree(Name);
+    if Result then
+      exit;
+    Sleep(250);
   end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  CloseIt;
   Result := '';
+  if not CloseIt then
+    Result := 'Whenever is still running. Right-click its icon next to the clock, click Quit and try again.';
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
