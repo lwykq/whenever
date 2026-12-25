@@ -264,7 +264,6 @@ namespace Whenever
             using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-quit"))
             {
                 bool quitting = args.Contains("--quit");
-                if (args.Contains("--running")) { if (first) one.ReleaseMutex(); return first ? 1 : 0; } // for the installer
                 if (!first)
                 {
                     if (!quitting) { if (!args.Contains("--tray")) show.Set(); return 0; }
@@ -301,6 +300,8 @@ namespace Whenever
                 ears.Start();
                 int code = app.Run();
                 one.ReleaseMutex();
+                // Everything is saved and put back. Reading the list of apps can keep Windows from ending the process for a while, and then an update can't replace it.
+                Native.TerminateProcess(Native.GetCurrentProcess(), (uint)code);
                 return code;
             }
         }
