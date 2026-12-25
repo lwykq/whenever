@@ -142,6 +142,7 @@ You don't have to install anything for that, the compiler is already in Windows.
 ## More from me
 
 - [Maximus](https://github.com/lwykq/maximus), a penguin that sits on your screen and does stuff on your PC
+- [Culprit](https://github.com/lwykq/culprit), your PC lags, you press a key, and it tells you who did it
 - [Squadfall](https://github.com/lwykq/squadfall), a lobby with your friends for Minecraft
 
 ## Rights
