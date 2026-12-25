@@ -36,7 +36,7 @@ jobs:
           if-no-files-found: ignore
   setup:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     defaults:
       run:
         shell: powershell
@@ -57,7 +57,9 @@ jobs:
       - name: Put the same version over it while it's running
         run: |
           $before = (Get-Process Whenever).Id
-          $p = Start-Process "$PWD\out\Whenever-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=again.log" -Wait -PassThru
+          $p = Start-Process "$PWD\out\Whenever-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=again.log" -PassThru
+          $null = $p.Handle  # -Wait would also wait for the Whenever that it starts again
+          if (-not $p.WaitForExit(60000)) { "It waits for something"; Get-Content again.log; exit 1 }
           "exit $($p.ExitCode)"; if ($p.ExitCode) { Get-Content again.log; Get-Process Whenever -ErrorAction SilentlyContinue | Format-List Id, StartTime, Threads; exit 1 }; Select-String again.log -Pattern "--quit"
           Start-Sleep 4; $after = (Get-Process Whenever -ErrorAction SilentlyContinue).Id
           "before $before, after $after"; if (-not $after -or $after -eq $before) { "It should be running again, and new"; exit 1 }
