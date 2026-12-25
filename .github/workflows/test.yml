@@ -1,0 +1,70 @@
+# Builds Whenever, runs all the tests, and installs and removes it like a new user would.
+name: Test
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "pictures/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:  # only the newest version matters
+  group: test
+  cancel-in-progress: true
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: build.cmd test
+        shell: cmd
+      - name: The real program, seen from the outside
+        run: |
+          pip install --quiet pillow
+          python tests/whole.py visible shot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: picture-${{ matrix.os }}
+          path: out/shots/screen.png
+          if-no-files-found: ignore
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - run: .\build.cmd; if ($LASTEXITCODE) { exit 1 }; python tools/make_setup.py
+      - name: Install quietly, like winget does
+        run: |
+          $p = Start-Process "$PWD\out\Whenever-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log" -Wait -PassThru
+          "exit $($p.ExitCode)"; if ($p.ExitCode) { Get-Content install.log; exit 1 }
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Whenever" | Format-Table Name, Length
+          Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object DisplayName -eq Whenever | Format-List DisplayName, DisplayVersion, Publisher, QuietUninstallString
+          if (Get-Process Whenever -ErrorAction SilentlyContinue) { "It started by itself, it shouldn't"; exit 1 }
+          Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Whenever.lnk"; Start-Sleep 5
+          if (-not (Get-Process Whenever)) { "It isn't running"; exit 1 }
+          Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" Whenever "`"$env:LOCALAPPDATA\Programs\Whenever\Whenever.exe`" --tray"
+      - name: Put the same version over it while it's running
+        run: |
+          $before = (Get-Process Whenever).Id
+          $p = Start-Process "$PWD\out\Whenever-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=again.log" -Wait -PassThru
+          "exit $($p.ExitCode)"; if ($p.ExitCode) { Get-Content again.log; exit 1 }
+          Start-Sleep 4; $after = (Get-Process Whenever -ErrorAction SilentlyContinue).Id
+          "before $before, after $after"; if (-not $after -or $after -eq $before) { "It should be running again, and new"; exit 1 }
+      - name: Remove it while it's running
+        run: |
+          $it = "$env:LOCALAPPDATA\Programs\Whenever"
+          $p = Start-Process "$it\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru
+          if (-not $p.WaitForExit(60000)) { "It waits for something"; exit 1 }
+          Start-Sleep 5
+          $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").Whenever
+          $left = @($it, "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Whenever.lnk") | Where-Object { Test-Path $_ }
+          "left: $left, starts with Windows: $run, rules folder still there: $(Test-Path "$env:APPDATA\Whenever")"
+          if ($left -or $run -or (Get-Process Whenever -ErrorAction SilentlyContinue) -or -not (Test-Path "$env:APPDATA\Whenever")) { exit 1 }
