@@ -58,7 +58,7 @@ jobs:
         run: |
           $before = (Get-Process Whenever).Id
           $p = Start-Process "$PWD\out\Whenever-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=again.log" -Wait -PassThru
-          "exit $($p.ExitCode)"; if ($p.ExitCode) { Get-Content again.log; exit 1 }
+          "exit $($p.ExitCode)"; if ($p.ExitCode) { Get-Content again.log; Get-Process Whenever -ErrorAction SilentlyContinue | Format-List Id, StartTime, Threads; exit 1 }; Select-String again.log -Pattern "--quit"
           Start-Sleep 4; $after = (Get-Process Whenever -ErrorAction SilentlyContinue).Id
           "before $before, after $after"; if (-not $after -or $after -eq $before) { "It should be running again, and new"; exit 1 }
       - name: Remove it while it's running
