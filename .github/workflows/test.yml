@@ -26,11 +26,13 @@ jobs:
         run: |
           pip install --quiet pillow
           python tests/whole.py visible shot
-      - uses: actions/upload-artifact@v4
+      - run: mv out/shots/screen.png "out/shots/screen-${{ matrix.os }}.png"
+        if: always()
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: picture-${{ matrix.os }}
-          path: out/shots/screen.png
+          path: out/shots/screen-${{ matrix.os }}.png
+          archive: false  # so the browser can show it
           if-no-files-found: ignore
   setup:
     runs-on: windows-latest
@@ -50,7 +52,8 @@ jobs:
           if (Get-Process Whenever -ErrorAction SilentlyContinue) { "It started by itself, it shouldn't"; exit 1 }
           Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Whenever.lnk"; Start-Sleep 5
           if (-not (Get-Process Whenever)) { "It isn't running"; exit 1 }
-          Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" Whenever "`"$env:LOCALAPPDATA\Programs\Whenever\Whenever.exe`" --tray"
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"; if (-not (Test-Path $key)) { New-Item $key | Out-Null }
+          Set-ItemProperty $key Whenever "`"$env:LOCALAPPDATA\Programs\Whenever\Whenever.exe`" --tray"
       - name: Put the same version over it while it's running
         run: |
           $before = (Get-Process Whenever).Id
